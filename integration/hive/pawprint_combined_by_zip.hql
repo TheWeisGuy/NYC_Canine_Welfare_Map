@@ -14,6 +14,9 @@
 
 set hive.execution.engine=mr;
 set hive.fetch.task.conversion=minimal;
+-- Map joins make Hive tar the hash tables, which fails on the NYU cluster:
+-- "group id '...' is too big ( > 2097151 )". Use regular shuffle joins instead.
+set hive.auto.convert.join=false;
 
 -- ============================== CONFIG ==============================
 set hivevar:out_db=hpw2708_nyu_edu;
