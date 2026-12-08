@@ -1,0 +1,3 @@
+4487	X147A-DOGAREA0001	10459, 10472	X	Dog Run	Starlight Park Dog Run	Active
+4486	M263-DOGAREA0001	10016	M	Dog Run	Bellevue South Park Dog Run	Active
+4065	M353-DOGAREA0001	10069	M	Dog Run	66th Street Dog Run	Active
