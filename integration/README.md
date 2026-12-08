@@ -57,3 +57,22 @@ The script prints reconciliation checks (expected: 221 combined rows, 221 ACS ro
 periods, 92 active runs, 3,004 311 reports). It then lists unmatched codes, runs with no valid ZIP and flagged areas.
 Finally it exports the combined table as tab-separated text to `pawprint/final/combined_by_zip`
 for the map.
+
+## Saved results (`output/`)
+
+Copies of the final run (December 2026, `d2_location=polygon`), for the map and the report:
+
+- `output/pawprint_combined_by_zip.tsv`: the exported combined table with a header row
+  (221 areas, columns as above). Missing values are `\N`. Totals: 96,019 license periods,
+  92 active runs, 3,004 311 reports, 19 review-flag areas.
+- `output/pawprint_income_comparison.tsv`: `pawprint_income_comparison` with a header row.
+
+The table has no boundaries. To draw a map, join it on `zcta` to the D4 ZCTA geometry (`d4_zcta.csv`).
+
+To recreate the combined file on the cluster:
+
+```bash
+hdfs dfs -cat /user/$USER/pawprint/final/combined_by_zip/* > body.tsv
+```
+
+Then put the column list above, tab-separated, as the first line.

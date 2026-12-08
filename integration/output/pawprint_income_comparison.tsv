@@ -1,0 +1,6 @@
+inc_quartile	areas	min_income	max_income	population	license_periods	active_dog_runs	zero_run_areas	runs_per_1k_licenses	mean_area_runs_per_1k	licenses_per_1k_pop	dog_off_leash_reports	reports_per_1k_pop	review_flag_areas	high_cv_areas	top_coded_areas
+1	48	24086	67897	2995987	20895	21	32	1.005	0.861	6.97	418	0.140	1	0	0
+2	48	67918	88980	2534434	19783	16	36	0.809	0.700	7.81	435	0.172	5	0	0
+3	48	89931	120230	1859412	23092	22	32	0.953	0.895	12.42	722	0.388	4	1	0
+4	47	121062	250001	1416161	32237	33	27	1.024	1.186	22.76	1428	1.008	9	0	4
+NONE	30	NULL	NULL	2765	12	0	30	0.000	0.000	4.34	1	0.362	0	0	0
