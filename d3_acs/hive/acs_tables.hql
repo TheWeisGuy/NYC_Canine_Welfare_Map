@@ -21,3 +21,6 @@ select zcta, pop_est, inc_flags from acs_nyc where inc_est is null;
 create table acs_nyc_quartile as select zcta, pop_est, inc_est, inc_flags, ntile(4) over (order by inc_est) as inc_quartile from acs_nyc where inc_est is not null;
 
 select inc_quartile, count(*) as areas, min(inc_est) as min_income, max(inc_est) as max_income, sum(case when inc_flags like '%high_cv%' then 1 else 0 end) as high_cv from acs_nyc_quartile group by inc_quartile order by inc_quartile;
+
+insert overwrite directory '/user/kc6369_nyu_edu/acs/nyc_income' row format delimited fields terminated by '\t' select * from acs_nyc;
+insert overwrite directory '/user/kc6369_nyu_edu/acs/nyc_quartile' row format delimited fields terminated by '\t' select * from acs_nyc_quartile;
