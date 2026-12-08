@@ -32,5 +32,20 @@ stage d1_licenses "${1:-}" "$D1_SRC" 'part-*'
 stage d2_dog_runs "${2:-}" "$D2_SRC" 'part-m-*'
 stage acs_joined  "${3:-}" "$ACS_SRC" 'part-*'
 
+# ZCTA containing each dog run (point-in-polygon against the D4 boundaries).
+# D4_GEOM is the raw OTI ZCTA CSV with its Geometry column (d5_311/data/raw/d4_zcta.csv).
+D4_GEOM=${D4_GEOM:-$HOME/d4_zcta.csv}
+HERE="$(cd "$(dirname "$0")" && pwd)"
+hdfs dfs -mkdir -p "$IN/d2_polygon_zcta"
+if [[ -f $D4_GEOM ]] && hdfs dfs -cat "$IN/d2_dog_runs/part-m-*" 2>/dev/null \
+     | python3 "$HERE/assign_runs_by_polygon.py" - "$D4_GEOM" > /tmp/d2_polygon_zcta.$$.tsv \
+     && [[ -s /tmp/d2_polygon_zcta.$$.tsv ]]; then
+  hdfs dfs -put -f /tmp/d2_polygon_zcta.$$.tsv "$IN/d2_polygon_zcta/d2_polygon_zcta.tsv" \
+    && echo "OK   d2_polygon_zcta <- $(wc -l < /tmp/d2_polygon_zcta.$$.tsv) runs matched against $D4_GEOM"
+else
+  echo "MISS d2_polygon_zcta: need $D4_GEOM (set D4_GEOM=...) and staged d2_dog_runs. Runs fall back to the listed zipcode." >&2
+fi
+rm -f /tmp/d2_polygon_zcta.$$.tsv
+
 echo; hdfs dfs -count "$IN"/*
-echo "D5 311 aggregate:"; hdfs dfs -ls "$BASE/d5_311/aggregate/by_zip" || echo "MISS d5: run d5_311/scripts/run_d5_hdfs.sh first" >&2
+echo "D5 311 aggregate:"; hdfs dfs -ls "$BASE/d5_311/aggregate/by_zip" || echo "MISS d5: no 311 output found (see d5_311/README.md)" >&2

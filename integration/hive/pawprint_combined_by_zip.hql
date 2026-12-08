@@ -25,6 +25,11 @@ set hivevar:base=/user/hpw2708_nyu_edu/pawprint;
 set hivevar:d1_dir=${hivevar:base}/inputs/d1_licenses;
 -- D2: copy of Member 3's clean_d2/part-m-* files (16 tab-separated columns)
 set hivevar:d2_dir=${hivevar:base}/inputs/d2_dog_runs;
+-- D2 boundary matches from integration/scripts/assign_runs_by_polygon.py
+set hivevar:d2_polygon_dir=${hivevar:base}/inputs/d2_polygon_zcta;
+-- Where a run is counted: polygon = the ZCTA containing its outline, falling back
+-- to the Parks zipcode field. listed = the zipcode field, falling back to polygon.
+set hivevar:d2_location=polygon;
 -- D3: copy of Member 2's acs/joined/part-* files
 set hivevar:acs_dir=${hivevar:base}/inputs/acs_joined;
 -- D5: our own 311 aggregate, one row per D4 code (also used as the 221-code spine)
@@ -48,17 +53,26 @@ create external table pawprint_d1_licenses_by_zip (
 row format delimited fields terminated by '\t'
 location '${hivevar:d1_dir}';
 
--- Member 3's cleaned D2 output (PawprintMapReduce clean d2). Column positions
--- follow the NYC Parks dog-run CSV (hxx3-bwgv). Only the named columns are used.
+-- Member 3's cleaned D2 output (PawprintMapReduce clean d2). Columns follow the
+-- NYC Parks dog-run CSV (hxx3-bwgv) header.
 drop table if exists pawprint_d2_dog_runs;
 create external table pawprint_d2_dog_runs (
   objectid string, system string, the_geom string,
-  c3 string, c4 string, c5 string, c6 string, c7 string, c8 string,
+  gispropnum string, department string, parentid string, communityboard string,
+  councildistrict string, precinct string,
   zipcode string, borough string, dogareatype string, name string,
-  c13 string, c14 string, status string
+  seating string, surface string, status string
 )
 row format delimited fields terminated by '\t'
 location '${hivevar:d2_dir}';
+
+-- ZCTA containing each active run's outline (empty when none does)
+drop table if exists pawprint_d2_polygon_zcta;
+create external table pawprint_d2_polygon_zcta (
+  objectid string, zcta string, note string, listed_zip string, name string
+)
+row format delimited fields terminated by '\t'
+location '${hivevar:d2_polygon_dir}';
 
 -- Member 2's joined ACS output (all US ZCTAs, filtered to NYC below)
 drop table if exists pawprint_acs_zcta;
@@ -88,20 +102,33 @@ from pawprint_d1_licenses_by_zip
 where zip is not null and trim(zip) <> ''
 group by lpad(trim(zip), 5, '0');
 
+-- Area(s) each active run is counted in (see d2_location in CONFIG).
+-- A listed zipcode naming several ZIPs ("10459, 10472") counts in each of them.
+-- Runs with neither a boundary match nor a valid zipcode are listed below, not assigned.
+drop table if exists pp_d2_run_zcta;
+create table pp_d2_run_zcta as
+select distinct j.objectid, trim(tok) as zcta, j.source
+from (
+  select d.objectid,
+         case when '${hivevar:d2_location}' = 'polygon' and coalesce(p.zcta, '') <> '' then p.zcta
+              when d.zipcode rlike '[0-9]{5}' then d.zipcode
+              else p.zcta end as zips,
+         case when '${hivevar:d2_location}' = 'polygon' and coalesce(p.zcta, '') <> '' then 'POLYGON'
+              when d.zipcode rlike '[0-9]{5}' then 'LISTED_ZIP'
+              else 'POLYGON' end as source
+  from pawprint_d2_dog_runs d
+  left join pawprint_d2_polygon_zcta p on p.objectid = d.objectid
+  where upper(trim(d.status)) = 'ACTIVE'
+) j
+lateral view explode(split(j.zips, ',')) t as tok
+where trim(tok) rlike '^[0-9]{5}$';
+
 -- Distinct active run objects per area (proposal section 7, "Facility supply").
--- A run listing several ZIPs ("10459, 10472") counts in each of them.
--- Runs with no valid ZIP are reported in the checks below, not assigned.
 drop table if exists pp_d2_by_zip;
 create table pp_d2_by_zip as
-select z.zcta, count(distinct z.objectid) as active_dog_runs
-from (
-  select objectid, trim(tok) as zcta
-  from pawprint_d2_dog_runs
-  lateral view explode(split(zipcode, ',')) t as tok
-  where upper(trim(status)) = 'ACTIVE'
-) z
-where z.zcta rlike '^[0-9]{5}$'
-group by z.zcta;
+select zcta, count(distinct objectid) as active_dog_runs
+from pp_d2_run_zcta
+group by zcta;
 
 -- 2. Combined table: one row per spine code.
 --    Licenses, runs and reports are 0 when a code has no matched records.
@@ -207,9 +234,12 @@ select * from pawprint_income_comparison order by inc_quartile;
 -- 4. Coverage and reconciliation checks.
 --    Expect combined_rows = 221, d5_reports_matched = 3004, acs_nyc_rows = 221,
 --    d1_license_periods_matched = 96019 (Member 1's README),
---    d2_active_runs = 92 (Member 3's valid records).
+--    d2_active_runs = 92 (Member 3's valid records), d2_runs_unplaced = 0 when the
+--    boundary matches are staged.
 --    *_total minus *_matched = records whose code is not in the spine.
 --    d2 runs listing two ZIPs count once in d2_active_runs but in both areas.
+--    d2_polygon_differs_from_listed = runs whose listed zipcode does not name the
+--    ZCTA that contains them.
 
 select 'combined_rows' as check_name, count(*) as n from pawprint_combined_by_zip
 union all select 'acs_nyc_rows', count(*) from pawprint_combined_by_zip where acs_status <> 'NO_ACS_ROW'
@@ -219,6 +249,13 @@ union all select 'd2_active_runs', count(distinct objectid) from pawprint_d2_dog
           where upper(trim(status)) = 'ACTIVE'
 union all select 'd2_active_runs_no_valid_zip', count(distinct objectid) from pawprint_d2_dog_runs
           where upper(trim(status)) = 'ACTIVE' and not (coalesce(zipcode, '') rlike '[0-9]{5}')
+union all select 'd2_runs_placed_by_polygon', count(distinct objectid) from pp_d2_run_zcta where source = 'POLYGON'
+union all select 'd2_runs_placed_by_listed_zip', count(distinct objectid) from pp_d2_run_zcta where source = 'LISTED_ZIP'
+union all select 'd2_runs_unplaced', count(distinct d.objectid) from pawprint_d2_dog_runs d
+          left join pp_d2_run_zcta r on r.objectid = d.objectid
+          where upper(trim(d.status)) = 'ACTIVE' and r.objectid is null
+union all select 'd2_polygon_differs_from_listed', count(*) from pawprint_d2_polygon_zcta
+          where coalesce(zcta, '') <> '' and listed_zip rlike '[0-9]{5}' and not (listed_zip like concat('%', zcta, '%'))
 union all select 'd2_run_area_pairs_total', sum(active_dog_runs) from pp_d2_by_zip
 union all select 'd2_run_area_pairs_matched', sum(active_dog_runs) from pawprint_combined_by_zip
 union all select 'd5_reports_matched', sum(dog_off_leash_reports) from pawprint_combined_by_zip
@@ -236,10 +273,17 @@ from pp_d2_by_zip r left join (select distinct lpad(trim(zip), 5, '0') as zcta f
   on s.zcta = r.zcta
 where s.zcta is null;
 
--- Active runs without a usable ZIP (need point-in-polygon or manual review).
-select objectid, system, name, borough, zipcode
-from pawprint_d2_dog_runs
-where upper(trim(status)) = 'ACTIVE' and not (coalesce(zipcode, '') rlike '[0-9]{5}');
+-- Active runs not counted in any area (no boundary match and no valid zipcode).
+select d.objectid, d.system, d.name, d.borough, d.zipcode
+from pawprint_d2_dog_runs d
+left join pp_d2_run_zcta r on r.objectid = d.objectid
+where upper(trim(d.status)) = 'ACTIVE' and r.objectid is null;
+
+-- Runs whose listed zipcode is not the ZCTA that contains them.
+select objectid, name, listed_zip, zcta as polygon_zcta, note
+from pawprint_d2_polygon_zcta
+where coalesce(zcta, '') <> '' and listed_zip rlike '[0-9]{5}' and not (listed_zip like concat('%', zcta, '%'))
+order by objectid;
 
 -- Areas flagged for facility review.
 select zcta, license_periods, active_dog_runs, runs_per_1k_licenses, inc_est, inc_quartile,

@@ -13,9 +13,11 @@ area under `/user/hpw2708_nyu_edu/pawprint/inputs/`, and the script creates tabl
 | `inputs/d1_licenses/` | Member 1, `/user/yy6389_nyu_edu/pawprint/d1_dogs/aggregate/by_zip/part-*` | `zip, license_periods, distinct_license_rows, identical_repeat_rows`, one row per D4 code, 2026 extract |
 | `inputs/d2_dog_runs/` | Member 3, `/user/akp7948_nyu_edu/nyc_pawprint/output/clean_d2/part-m-*` | 16 tab-separated columns: objectid, ZIP in column 9, status in column 15 |
 | `inputs/acs_joined/` | Member 2, `/user/kc6369_nyu_edu/acs/joined/part-*` | `zcta, pop_est, pop_moe, pop_cv, pop_flags, inc_est, inc_moe, inc_cv, inc_flags, match_status` |
+| `inputs/d2_polygon_zcta/` | made by `stage_inputs.sh` with [scripts/assign_runs_by_polygon.py](scripts/assign_runs_by_polygon.py) | `objectid, zcta, note, listed_zip, name`: the ZCTA containing each active run |
 | `d5_311/aggregate/by_zip/` | Member 4, output of `d5_311/scripts/run_d5_hdfs.sh` | one row per D4 code, also used as the 221-code spine |
 
-Any source path can be overridden with `D1_SRC`, `D2_SRC` or `ACS_SRC`. If an input folder is empty, the script still runs and that source counts as 0 everywhere.
+Any source path can be overridden with `D1_SRC`, `D2_SRC` or `ACS_SRC`. The polygon step needs the raw D4
+CSV with geometry (`d5_311/data/raw/d4_zcta.csv`), by default at `~/d4_zcta.csv` on the cluster (`D4_GEOM=...`). If an input folder is empty, the script still runs and that source counts as 0 everywhere.
 
 ## Run on the cluster
 
@@ -36,8 +38,12 @@ licenses_per_1k_pop, reports_per_1k_pop, license_quartile, runs_per_1k_quartile,
 - License, run and report counts are `0` when an area has no matched records. ACS columns are NULL
   when the estimate is missing. `acs_status` gives the reason: `OK`, `NO_INCOME`, `NO_POPULATION` or `NO_ACS_ROW`.
 - Ratios are NULL when the denominator is 0.
-- Dog runs: the count is distinct active `objectid`s. A run listing two ZIPs (e.g. `10459, 10472`)
-  counts in both areas. Runs with no valid ZIP are listed but not assigned to an area.
+- Dog runs: the count is distinct active `objectid`s. By default (`d2_location=polygon`) each run is
+  counted in the ZCTA that contains its outline (point-in-polygon on every vertex, standard-library
+  Python). This places all 92 runs. The Parks `zipcode` field is blank for 10 runs, and for 16 others
+  it names a ZIP that does not contain the run (e.g. 105th Street Dog Run: listed 10024, located
+  in 10025). The script lists those 16. Set `d2_location=listed` to use the `zipcode` field
+  first, as a sensitivity check. In that mode a run listing two ZIPs (`10459, 10472`) counts in both.
 - `inc_quartile` is `ntile(4)` over NYC median household income (1 = lowest), the same as
   `d3_acs/hive/acs_tables.hql`, with `zcta` as tie-breaker. Areas top-coded at 250,001 can fall in either Q3 or Q4.
 - `review_flag = 1`: the area is in the top licensing quartile and either has no listed run or is in
