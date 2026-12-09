@@ -73,7 +73,19 @@ Copies of the final run (December 2026, `d2_location=polygon`), for the map and 
   92 active runs, 3,004 311 reports, 19 review-flag areas.
 - `output/pawprint_income_comparison.tsv`: `pawprint_income_comparison` with a header row.
 
-The table has no boundaries. To draw a map, join it on `zcta` to the D4 ZCTA geometry (`d4_zcta.csv`).
+- `output/pawprint_combined_by_zip.geojson`: the same 221 rows joined to the D4 ZCTA outlines,
+  ready for kepler.gl, QGIS, geojson.io or a web map. Each feature carries every column above.
+  Numbers are numeric and missing values are `null`. Coordinates are rounded to 6 decimals.
+
+The TSV has no boundaries. The GeoJSON is built from it and the D4 file with the Census geometry
+column (`d4_zcta.csv`, the same file `stage_inputs.sh` uses), using the standard library only:
+
+```bash
+python3 integration/scripts/build_geojson.py integration/output/pawprint_combined_by_zip.tsv \
+    d4_zcta.csv integration/output/pawprint_combined_by_zip.geojson
+```
+
+The script stops if any area in the table has no outline.
 
 To recreate the combined file on the cluster:
 
