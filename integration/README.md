@@ -44,6 +44,12 @@ licenses_per_1k_pop, reports_per_1k_pop, license_quartile, runs_per_1k_quartile,
   it names a ZIP that does not contain the run (e.g. 105th Street Dog Run: listed 10024, located
   in 10025). The script lists those 16. Set `d2_location=listed` to use the `zipcode` field
   first, as a sensitivity check. In that mode a run listing two ZIPs (`10459, 10472`) counts in both.
+  Change the value in the CONFIG block: `--hivevar` on the command line does not work, because the
+  script's own `set` line overrides it. For example:
+  `sed 's/^set hivevar:d2_location=polygon;/set hivevar:d2_location=listed;/' integration/hive/pawprint_combined_by_zip.hql > ~/pawprint_listed.hql`.
+  That run overwrites the tables and export, so rerun the normal script afterwards.
+  Result (December 2026): 19 review-flag areas in both modes. 15 are the same. Polygon mode
+  flags 10011, 10028, 11226 and 11385, and listed mode flags 10023, 10025, 10128 and 11238 instead.
 - `inc_quartile` is `ntile(4)` over NYC median household income (1 = lowest), the same as
   `d3_acs/hive/acs_tables.hql`, with `zcta` as tie-breaker. Areas top-coded at 250,001 can fall in either Q3 or Q4.
 - `review_flag = 1`: the area is in the top licensing quartile and either has no listed run or is in
